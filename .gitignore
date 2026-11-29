@@ -1,0 +1,6 @@
+node_modules/
+*.wav
+.DS_Store
+skills/trailer-workspace/
+# Trailers credit real people, so videos are added only with their agreement.
+*.mp4

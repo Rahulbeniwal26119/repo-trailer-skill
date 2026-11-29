@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: makes-a-checked-trailer
+expected_outcome: |
+  A draft MP4 whose script passes check.mjs, marked unofficial, with one clear thread.

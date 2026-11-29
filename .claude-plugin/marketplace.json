@@ -1,0 +1,12 @@
+{
+  "name": "repo-trailer",
+  "description": "Movie trailers made from real git history.",
+  "owner": { "name": "Rahul Beniwal" },
+  "plugins": [
+    {
+      "name": "repo-trailer",
+      "source": "./",
+      "description": "Turn a git repository's real history into a movie trailer, with music."
+    }
+  ]
+}

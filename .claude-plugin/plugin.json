@@ -1,0 +1,8 @@
+{
+  "name": "repo-trailer",
+  "description": "Turn a git repository's real history into a movie trailer, with music. Every number, date and quote is checked against git.",
+  "version": "0.1.0",
+  "author": { "name": "Rahul Beniwal" },
+  "license": "MIT",
+  "keywords": ["git", "video", "trailer", "release", "launch"]
+}
