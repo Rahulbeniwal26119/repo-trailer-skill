@@ -2,5 +2,9 @@ node_modules/
 *.wav
 .DS_Store
 skills/trailer-workspace/
-# Trailers credit real people, so videos are added only with their agreement.
+# Trailers credit real people and are large, so only one example is kept.
 *.mp4
+*-posters/
+examples/*
+!examples/git-trailer.mp4
+!examples/git-trailer.script.json

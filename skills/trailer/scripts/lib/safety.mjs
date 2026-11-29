@@ -26,17 +26,21 @@ export function cleanText(s) {
 }
 
 const BOT = /\[bot\]|\bbots?\b|dependabot|renovate|github[- ]actions?|auto[- ]?commit|semantic-release|greenkeeper|snyk|codecov|allcontributors|pre-commit-ci|mergify|weblate|crowdin|transifex|^(server|root|ubuntu|ec2-user|admin|administrator|user|unknown|deploy(er)?|ci|build|builder|jenkins|your name|runner|www-data)$/i;
-const AI = /^(claude|codex|chatgpt|copilot|cursor(\s?agent)?|devin|gemini|jules|aider|windsurf|github copilot)\b/i;
-export const aiBrand = (name) => (AI.exec(name.trim())?.[0] || name).replace(/^cursor.*$/i, 'Cursor').replace(/^(github )?copilot$/i, 'Copilot');
+// Claude, Devin, Jules and Gemini are also people's names. A first name alone never
+// makes someone a machine: it takes a full product name or the tool's own address.
+const AI_NAME = /^(claude (code|opus|sonnet|haiku|fable)\b.*|codex|chatgpt|(github )?copilot( swe agent| coding agent)?|copilot-swe-agent|cursor ?agent|devin ai( integration)?|devin-ai-integration|gemini (cli|code assist).*|google-labs-jules|aider \(.*\)|windsurf)$/i;
+const AI_MAIL = /^(noreply@anthropic\.com|cursoragent@cursor\.com|.*(copilot|devin-ai-integration|google-labs-jules|gemini-code-assist).*@users\.noreply\.github\.com|(noreply|codex)@openai\.com)$/i;
+const BRANDS = [['claude', 'Claude'], ['codex', 'Codex'], ['chatgpt', 'ChatGPT'], ['copilot', 'Copilot'], ['cursor', 'Cursor'], ['devin', 'Devin AI'], ['gemini', 'Gemini'], ['jules', 'Google Jules'], ['aider', 'Aider'], ['windsurf', 'Windsurf']];
+export const aiBrand = (name) => (BRANDS.find(([k]) => name.toLowerCase().includes(k)) || [0, name])[1];
 export function roleOf(name, email = '') {
-  if (AI.test(name.trim())) return 'ai';
+  if (AI_NAME.test(name.trim().replace(/\[bot\]$/, '')) || AI_MAIL.test(email)) return 'ai';
   if (BOT.test(name) || /\[bot\]@/.test(email)) return 'bot';
   return 'human';
 }
 
 // Names are shown on screen, so a name that is really an address is cut down.
 export function displayName(name) {
-  const n = cleanText(name);
+  const n = cleanText(name).replace(/^[\w.-]+\\(?=\S)/, ''); // DOMAIN\login
   return /@/.test(n) ? n.split('@')[0] : n;
 }
 
@@ -46,4 +50,5 @@ const CODE = /\.(c|h|cc|cpp|cxx|hpp|cs|java|kt|kts|scala|swift|m|mm|go|rs|zig|py
 // arriving with thousands of lines is almost always vendored or generated.
 const DOT_DIR = /(^|\/)\.[^/]+\//;
 const PASTED = 4000;
+export const isProjectFile = (file) => !GENERATED.test(file) && !DOT_DIR.test(file);
 export const isProjectCode = (file, added = 0) => CODE.test(file) && !GENERATED.test(file) && !DOT_DIR.test(file) && added < PASTED;

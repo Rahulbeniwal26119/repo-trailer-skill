@@ -34,6 +34,7 @@ function kit(bus, wet, r) {
     snare(t, g = 1) { both(t, 0.24, (s) => noise() * Math.exp(-s * 20) * 0.8 + Math.sin(TAU * 190 * s) * Math.exp(-s * 26) * 0.6, 0.36 * g, 0.3); },
     hat(t, g = 1) { let p = 0; bus.put(t, 0.05, (s) => { const x = noise(), v = x - p; p = x; return v * Math.exp(-s * 95); }, 0.12 * g, 0.25); },
     bass(t, d, f, g = 1) { const lp = lowpass(900); bus.put(t, d, (s) => lp(clip((saw(f * s) + saw(f * 1.007 * s) + Math.sin(TAU * f * 0.5 * s)) * 1.5)) * Math.min(1, s / 0.004) * Math.exp(-s * 5), 0.3 * g); },
+    ping(t, f, g = 1, pan = 0) { both(t, 0.7, (s) => (Math.sin(TAU * f * s) + 0.35 * Math.sin(TAU * f * 2.01 * s)) * Math.exp(-s * 9) * Math.min(1, s / 0.004), 0.085 * g, 1.1, pan); },
     chord(t, d, f, g = 1) { const lp = lowpass(2100); both(t, d, (s) => lp(clip((saw(f * s) + saw(f * 1.5 * s) + saw(f * 2.005 * s)) * 2.4)) * Math.exp(-s * 1.3), 0.17 * g, 0.4); },
   };
 }
@@ -80,7 +81,15 @@ export function score(style, tl) {
     if (s.type === 'clock') for (let x = 0; x < s.d - 0.1; x += 0.5) k.tick(s.at + x, 1.1);
     if (s.type === 'pulse') k.riser(s.at, s.d * 0.85, 0.75);
     if (s.type === 'starring') s.names.forEach((_, i) => (style === 'documentary' ? k.pluck(s.at + i * s.step, 293.7, 0.9) : (k.whoosh(s.at + i * s.step, 0.8), impact(s.at + i * s.step, 0.55))));
-    if (s.type === 'title') { k.riser(Math.max(0, s.at - 1.6), 1.6, 1); k.boom(s.at, 1.3); if (style !== 'documentary') { k.braam(s.at, 1.25); k.hit(s.at, 0.9); } else [146.8, 220, 293.7, 370, 440].forEach((f, i) => k.pluck(s.at + i * 0.05, f, 1)); }
+    if (s.type === 'galaxy' && s.beats) {
+      const scale = style === 'documentary' ? [587, 740, 880, 1109, 1175, 1480, 1760] : [440, 523, 659, 784, 880, 1047, 1319, 1568], rr = rng(99);
+      k.riser(s.at, 0.6, 1.1); k.boom(s.at + 0.6, 1.25); if (style !== 'documentary') k.braam(s.at + 0.6, 0.8); k.riser(s.at + 1, s.d - 1.2, 0.85);
+      for (const b of s.beats) { if (b.add + b.mod) k.ping(s.at + b.t, scale[Math.floor(rr() * scale.length)] * (rr() > 0.7 ? 2 : 1), Math.min(1.6, 0.45 + 0.22 * Math.log2(1 + b.add + b.mod * 0.3)), (rr() - 0.5) * 1.4); if (b.big) { k.hit(s.at + b.t, 0.6); k.boom(s.at + b.t, 0.7); } }
+    }
+    if (s.type === 'sky') { k.riser(s.at, s.d * 0.68, 0.7); const rr = rng(7); for (let x = 0.1; x < s.d * 0.68; x += Math.max(0.05, 0.22 - x * 0.06)) k.ping(s.at + x, [659, 784, 880, 1047, 1319, 1568, 1760][Math.floor(rr() * 7)] * (rr() > 0.6 ? 2 : 1), 0.55, (rr() - 0.5) * 1.6); impact(s.at + s.d * 0.68, 0.7); }
+    if (s.type === 'character') { if (style === 'documentary') [293.7, 370, 440].forEach((f, i) => k.pluck(s.at + 0.1 + i * 0.12, f, 0.8, (i - 1) * 0.3)); else { k.whoosh(s.at, 0.8); impact(s.at + 0.1, 0.5); } const rr = rng(s.seed % 997 + 3); for (let x = 0.3; x < s.d * 0.6; x += 0.13) k.ping(s.at + x, [587, 740, 880, 1109, 1175, 1480][Math.floor(rr() * 6)], 0.42, (rr() - 0.5)); impact(s.at + 0.75, 0.4); }
+    if (s.type === 'title' && s.assemble) { k.riser(s.at, 1.5, 1.2); for (let x = 0.1; x < 1.45; x += 0.06) k.ping(s.at + x, 400 + x * 1500 + ((x * 977) % 1) * 300, 0.5 + x * 0.4, Math.sin(x * 9) * 0.7); }
+    if (s.type === 'title') { const at = s.at + (s.assemble ? 1.5 : 0); if (!s.assemble) k.riser(Math.max(0, at - 1.6), 1.6, 1); k.boom(at, 1.3); if (style !== 'documentary') { k.braam(at, 1.25); k.hit(at, 0.9); } else [146.8, 220, 293.7, 370, 440].forEach((f, i) => k.pluck(at + i * 0.05, f, 1)); }
   }
   reverb(wet, bus);
   let peak = 0;

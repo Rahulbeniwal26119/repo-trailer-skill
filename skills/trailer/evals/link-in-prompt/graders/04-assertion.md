@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-An MP4 file was rendered
+The credits are marked unofficial

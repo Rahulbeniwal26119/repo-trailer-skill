@@ -1,4 +1,5 @@
 import { loadCanvas, fontFile } from './deps.mjs';
+import { registerExtra, extraFamilies } from './fonts.mjs';
 
 export const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -15,8 +16,8 @@ export function canvasApi() {
   if (canvasLib) return canvasLib;
   canvasLib = loadCanvas();
   const reg = (pkg, name, weights, italic) => {
-    for (const sub of ['latin', 'latin-ext']) for (const w of weights) for (const st of italic ? ['normal', 'italic'] : ['normal']) {
-      try { canvasLib.GlobalFonts.registerFromPath(fontFile(pkg, `${pkg}-${sub}-${w}-${st}.woff2`), sub === 'latin' ? name : `${name} Ext`); } catch { /* not every subset exists */ }
+    for (const sub of ['latin', 'latin-ext', 'vietnamese']) for (const w of weights) for (const st of italic ? ['normal', 'italic'] : ['normal']) {
+      try { canvasLib.GlobalFonts.registerFromPath(fontFile(pkg, `${pkg}-${sub}-${w}-${st}.woff2`), sub === 'latin' ? name : sub === 'latin-ext' ? `${name} Ext` : `${name} Vi`); } catch { /* not every subset exists */ }
     }
   };
   reg('cinzel', 'RT Cinzel', [500, 700]);
@@ -24,9 +25,10 @@ export function canvasApi() {
   reg('newsreader', 'RT News', [400, 500], true);
   reg('jetbrains-mono', 'RT Mono', [400, 500]);
   reg('barlow-condensed', 'RT Barlow', [300, 500, 600], true);
+  registerExtra(canvasLib.GlobalFonts);
   return canvasLib;
 }
-const family = (n, generic) => `"${n}", "${n} Ext", "Noto Sans CJK SC", "Noto Sans", "PingFang SC", "Microsoft YaHei", "DejaVu Sans", ${generic}`;
+const family = (n, generic) => `"${n}", "${n} Ext", "${n} Vi", ${extraFamilies()}, "Noto Sans CJK SC", "Noto Sans", "PingFang SC", "Microsoft YaHei", "DejaVu Sans", ${generic}`;
 export const FONT = {
   cinzel: (s, w = 700) => `${w} ${s}px ${family('RT Cinzel', 'serif')}`,
   anton: (s) => `400 ${s}px ${family('RT Anton', 'sans-serif')}`,
@@ -34,10 +36,6 @@ export const FONT = {
   mono: (s, w = 400) => `${w} ${s}px ${family('RT Mono', 'monospace')}`,
   barlow: (s, w = 500, i = false) => `${i ? 'italic ' : ''}${w} ${s}px ${family('RT Barlow', 'sans-serif')}`,
 };
-export function unsupportedScript(text) {
-  if (!/[֐-ࣿऀ-෿฀-๿぀-ヿ㐀-鿿가-힯]/.test(text)) return false;
-  return !canvasApi().GlobalFonts.families.some((f) => /cjk|noto sans|pingfang|yahei|hiragino|malgun/i.test(f.family));
-}
 
 export function width(ctx, text, tracking = 0) {
   ctx.letterSpacing = '0px';

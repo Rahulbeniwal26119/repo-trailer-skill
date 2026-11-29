@@ -1,5 +1,8 @@
 import { FONT, clamp, lerp, outExpo, outCubic, inCubic, inOut, fade, rng, fit, block, say, width, DAY_FMT, LONG } from './stage.mjs';
 import { LOOKS, slug, finish } from './looks.mjs';
+import { drawSky } from './sky.mjs';
+import { drawCharacter, drawPoster } from './portrait.mjs';
+import { drawGalaxy, drawAssembly, ASSEMBLE } from './galaxy.mjs';
 
 const cased = (F, t) => (F.look.upper ? t.toLocaleUpperCase('en-US') : t);
 const mid = (F) => [F.box.x + F.box.w / 2, F.box.y + F.box.h / 2];
@@ -71,7 +74,7 @@ const SCENE = {
   commit(F) {
     const { ctx, look, u, s, t, d, box } = F, [cx, cy] = mid(F), typed = s.keys.filter((k) => k <= t).length, sent = t > s.enterAt;
     if (F.style === 'documentary') {
-      const w = Math.min(box.w * 0.82, 1180 * u), h = Math.min(box.h * 0.66, 470 * u), k = lerp(0.97, 1.03, t / d);
+      const w = Math.min(box.w * 0.82, 1180 * u), k = lerp(0.97, 1.03, t / d); ctx.font = FONT.mono(50 * u); const rows = monoLines(ctx, s.v.message, w - 96 * u).lines.length, h = Math.max(Math.min(box.h * 0.66, 470 * u), (rows * 62 + 330) * u); // long messages get a taller card, so the stamp never covers them
       ctx.globalAlpha = fade(t, d, 0.4, 0.25); ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k);
       slip(F, 0, 0, w, h, -0.022);
       ctx.strokeStyle = 'rgba(179,38,30,0.5)'; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.moveTo(-w / 2, -h * 0.26); ctx.lineTo(w / 2, -h * 0.26); ctx.stroke();
@@ -79,7 +82,7 @@ const SCENE = {
       ctx.fillStyle = look.dim; ctx.font = FONT.mono(28 * u); ctx.textBaseline = 'alphabetic'; say(ctx, LONG(s.v.date), -w / 2 + 48 * u, -h * 0.34, { align: 'left' });
       ctx.font = FONT.mono(50 * u); ctx.fillStyle = look.ink; const m = monoLines(ctx, s.v.message, w - 96 * u);
       m.lines.forEach((l, i) => say(ctx, l.s.slice(0, Math.max(0, typed - l.at)), -w / 2 + 48 * u, -h * 0.26 + 62 * u * (i * 1 + 2) - 12 * u, { align: 'left' }));
-      if (sent && s.source) { const p = outExpo((t - s.enterAt) / 0.14); ctx.save(); ctx.translate(w * 0.32, h * 0.3); ctx.rotate(-0.12); ctx.scale(lerp(1.7, 1, p), lerp(1.7, 1, p)); ctx.globalAlpha = 0.82 * p; ctx.strokeStyle = ctx.fillStyle = look.accent; ctx.lineWidth = 4 * u; ctx.font = FONT.mono(38 * u, 500); const sw = width(ctx, s.source) + 46 * u; ctx.strokeRect(-sw / 2, -38 * u, sw, 64 * u); say(ctx, s.source, 0, 8 * u); ctx.restore(); }
+      if (sent && s.source) { const p = outExpo((t - s.enterAt) / 0.14); ctx.save(); ctx.translate(Math.min(w * 0.32, w / 2 - (width(ctx, s.source) * 0.5 + 60 * u)), h / 2 - 78 * u); ctx.rotate(-0.12); ctx.scale(lerp(1.7, 1, p), lerp(1.7, 1, p)); ctx.globalAlpha = 0.82 * p; ctx.strokeStyle = ctx.fillStyle = look.accent; ctx.lineWidth = 4 * u; ctx.font = FONT.mono(38 * u, 500); const sw = width(ctx, s.source) + 46 * u; ctx.strokeRect(-sw / 2, -38 * u, sw, 64 * u); say(ctx, s.source, 0, 8 * u); ctx.restore(); }
       ctx.restore(); ctx.restore(); ctx.globalAlpha = 1; return;
     }
     const pre = '$ git commit -m ', full = `${pre}"${s.v.message}"`, size = Math.min((F.tall ? 46 : 66) * u, Math.max((F.tall ? 40 : 50) * u, fit(ctx, full.replace(/ /g, '_'), (z) => FONT.mono(z), { maxW: box.w * 0.92, size: 66 * u, min: 20, lines: 1 }).size)), x = box.x + box.w * 0.04;
@@ -189,6 +192,10 @@ const SCENE = {
     ctx.globalAlpha = 1;
   },
 
+  galaxy: drawGalaxy,
+  sky: drawSky,
+  character: drawCharacter,
+
   starring(F) {
     const { ctx, look, u, s, t, box } = F, [cx, cy] = mid(F), i = Math.min(s.names.length - 1, Math.floor(t / s.step)), lt = t - i * s.step, name = s.names[i], first = i === 0, lastOne = i === s.names.length - 1 && i > 0, role = first ? 'starring' : lastOne && !s.more ? 'and' : 'with', out = clamp((s.step - lt) / 0.15);
     if (F.style === 'action') {
@@ -209,6 +216,7 @@ const SCENE = {
 
   title(F) {
     const { ctx, look, u, s, t, d, box, W, H } = F, [cx, cy] = mid(F), text = F.script.title, out = clamp((d - t) / 0.35), ty = s.tagline ? cy - box.h * 0.08 : cy;
+    if (s.assemble) return assembled(F, text, cx, ty, out);
     if (F.style === 'thriller') {
       const p = outCubic(t / (d * 0.7)), f = fit(ctx, text.toUpperCase(), look.display, { maxW: box.w * 0.98, size: 210 * u, lines: F.tall ? 3 : 1, leading: 1.15, tracking: 0.26 }), tr = f.size * lerp(0.04, 0.26, p);
       const g = ctx.createRadialGradient(cx, ty, 0, cx, ty, W * 0.5), glow = Math.exp(-t * 1.3); g.addColorStop(0, `rgba(150,225,235,${0.5 * glow + 0.1})`); g.addColorStop(1, 'rgba(150,225,235,0)'); ctx.globalAlpha = out; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -247,21 +255,40 @@ const SCENE = {
     }
     ctx.globalAlpha = out; ctx.textBaseline = 'alphabetic';
     if (s.link) { ctx.font = FONT.mono(36 * u, 500); ctx.fillStyle = look.light ? look.accent : look.ink; say(ctx, s.link, cx, box.y + box.h * 0.84); }
-    ctx.globalAlpha = out * 0.75; ctx.font = FONT.mono(25 * u); ctx.fillStyle = look.dim; const foot = `all numbers, dates and quotes come from git   ·   made with repo-trailer${F.script.unofficial ? '   ·   unofficial' : ''}`, ff = fit(ctx, foot, (z) => FONT.mono(z), { maxW: box.w, size: 25 * u, min: 10, lines: 2, leading: 1.5 }); ctx.font = FONT.mono(ff.size); block(ctx, ff, cx, box.y + box.h * 0.95);
+    ctx.globalAlpha = out * 0.75; ctx.font = FONT.mono(25 * u); ctx.fillStyle = look.dim; const foot = `all numbers, dates and quotes come from git${F.tl.scenes.some((x) => x.ev[0]?.id === 'github') ? ' and GitHub' : ''}   ·   made with repo-trailer${F.script.unofficial ? '   ·   unofficial' : ''}`, ff = fit(ctx, foot, (z) => FONT.mono(z), { maxW: box.w, size: 25 * u, min: 10, lines: 2, leading: 1.5 }); ctx.font = FONT.mono(ff.size); block(ctx, ff, cx, box.y + box.h * 0.95);
     ctx.globalAlpha = 1;
   },
 };
 
-export function makeFrame(ctx, W, H, script, tl) {
+function assembled(F, text, cx, ty, out) {
+  const { ctx, look, u, s, t, box, W, H } = F, light = look.light, act = F.style === 'action', shown = look.upper ? text.toUpperCase() : text, face = light ? (z) => FONT.news(z, 500) : look.display;
+  const f = fit(ctx, shown, face, { maxW: box.w * (act ? 0.88 : 0.97), maxH: box.h * 0.6, size: (act ? 300 : light ? 230 : 190) * u, lines: F.tall ? 3 : 1, leading: 1.08, tracking: light ? -0.02 : act ? 0.02 : 0.14 }), x = light ? box.x : cx, font = face(f.size);
+  const solid = drawAssembly(F, f, font, x, ty, light ? 'left' : 'center', f.tracking), after = t - ASSEMBLE;
+  if (after > 0 && !light) { const g = ctx.createRadialGradient(cx, ty, 0, cx, ty, W * 0.5), k = Math.exp(-after * 1.5); g.addColorStop(0, act ? `rgba(255,150,60,${0.5 * k})` : `rgba(150,225,240,${0.5 * k + 0.06})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = out; ctx.fillRect(0, 0, W, H); }
+  if (solid > 0) { ctx.globalAlpha = out * solid; ctx.font = font; ctx.fillStyle = act ? hotFill(ctx, ty - f.size * 0.5, f.size) : light ? look.ink : '#fff'; block(ctx, f, x, ty, { align: light ? 'left' : 'center' }); }
+  if (light && after > 0) { ctx.globalAlpha = out; ctx.strokeStyle = look.accent; ctx.lineWidth = 5 * u; const y = ty + f.lines.length * f.lineH * 0.5 + 34 * u; ctx.beginPath(); ctx.moveTo(box.x, y); ctx.lineTo(box.x + box.w * inOut(after / 1.2), y); ctx.stroke(); }
+  if (s.tagline) { const a = clamp((after - 0.7) / 0.6), tf = light ? (z) => FONT.news(z, 400, true) : look.small, q = fit(ctx, cased(F, s.tagline), tf, { maxW: box.w * 0.92, size: (light ? 56 : act ? 62 : 40) * u, lines: F.tall ? 3 : 2, leading: 1.35, tracking: light ? 0 : act ? 0.02 : 0.18 }); ctx.globalAlpha = a * out; ctx.font = tf(q.size); ctx.fillStyle = look.ink; block(ctx, q, x, box.y + box.h * 0.84, { align: light ? 'left' : 'center' }); }
+  ctx.globalAlpha = 1;
+}
+
+export function makeFrame(ctx, W, H, script, tl, galaxy = null, people = null) {
   const look = LOOKS[script.style], store = new Map(), tall = H > W, u = Math.min(W, H) / 1080, bar = look.bars && W / H > 1.5 ? Math.round((H - W / 2.39) / 2) : 0;
-  const px = W * (tall ? 0.08 : 0.085), py = bar ? bar + 46 * u : tall ? H * 0.13 : 130 * u, base = { ctx, W, H, u, look, tall, bar, script, style: script.style, box: { x: px, y: py, w: W - 2 * px, h: H - 2 * py }, mem: (k, f) => { if (!store.has(k)) store.set(k, f()); return store.get(k); } };
+  const px = W * (tall ? 0.08 : 0.085), py = bar ? bar + 46 * u : tall ? H * 0.13 : 130 * u, base = { ctx, W, H, u, look, tall, bar, script, tl, galaxy, people, style: script.style, box: { x: px, y: py, w: W - 2 * px, h: H - 2 * py }, mem: (k, f) => { if (!store.has(k)) store.set(k, f()); return store.get(k); } };
   return (T) => {
     const s = tl.scenes.find((x) => T < x.at + x.d) || tl.scenes[tl.scenes.length - 1], F = { ...base, T, s, t: Math.min(T - s.at, s.d), d: s.d };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     if (s.type === 'black') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); } else { ctx.save(); look.backdrop(F); SCENE[s.type](F); ctx.restore(); finish(F); }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-    const impact = s.type === 'title' || (script.style === 'action' && ['card', 'starring'].includes(s.type)), since = s.type === 'starring' ? F.t % s.step : F.t;
-    if (impact && !look.light) { const a = (s.type === 'title' ? 0.95 : 0.5) * Math.exp(-since * (s.type === 'title' ? 9 : 16)); if (a > 0.01) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(0, bar, W, H - 2 * bar); } }
+    const impact = s.type === 'title' || (script.style === 'action' && ['card', 'starring'].includes(s.type)), since = s.type === 'starring' ? F.t % s.step : F.t - (s.assemble ? ASSEMBLE : 0);
+    if (impact && !look.light && since >= 0) { const a = (s.type === 'title' ? 0.95 : 0.5) * Math.exp(-since * (s.type === 'title' ? 9 : 16)); if (a > 0.01) { ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.fillRect(0, bar, W, H - 2 * bar); } }
     const edge = Math.min(clamp(T / 0.35), clamp((tl.seconds - T) / 0.7)); if (edge < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - edge})`; ctx.fillRect(0, 0, W, H); }
   };
+}
+
+export function renderPoster(ctx, W, H, script, people, role, foot) {
+  const look = LOOKS[script.style], store = new Map(), u = Math.min(W, H) / 1080, F = { ctx, W, H, u, look, tall: true, bar: 0, script, people, style: script.style, T: 2.4, box: { x: W * 0.08, y: H * 0.115, w: W * 0.84, h: H * 0.79 }, mem: (k, f) => { if (!store.has(k)) store.set(k, f()); return store.get(k); } };
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.save();
+  // The poster has its own frame, so it takes the paper but not the film header.
+  if (look.light) { ctx.fillStyle = '#e7ddc8'; ctx.fillRect(0, 0, W, H); const g = ctx.createRadialGradient(W * 0.5, H * 0.4, 0, W * 0.5, H * 0.5, H * 0.7); g.addColorStop(0, 'rgba(255,249,232,0.75)'); g.addColorStop(1, 'rgba(255,249,232,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); } else look.backdrop(F);
+  drawPoster(F, role, foot); ctx.restore(); finish(F);
 }

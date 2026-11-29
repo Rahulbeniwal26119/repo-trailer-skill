@@ -1,0 +1,84 @@
+{
+ "title": "Git",
+ "style": "documentary",
+ "format": "wide",
+ "unofficial": true,
+ "scenes": [
+  {
+   "type": "commit",
+   "cite": "birth",
+   "hold": 3.8
+  },
+  {
+   "type": "barrage",
+   "cite": [
+    "commit:bd9ca0baff88",
+    "commit:4baff5055154",
+    "commit:41292ddd3720",
+    "commit:437b1b20df4b",
+    "commit:ea02eef096d4",
+    "commit:e923eaeb901f",
+    "commit:8c7a786b6c8e",
+    "commit:5f95c9f850b1",
+    "commit:e156455ea491"
+   ],
+   "hold": 4.2
+  },
+  {
+   "type": "counter",
+   "cite": "streak",
+   "value": "days",
+   "hold": 3.6
+  },
+  {
+   "type": "counter",
+   "cite": "totals",
+   "value": "commits",
+   "hold": 3.2
+  },
+  {
+   "type": "character",
+   "cite": "role10",
+   "hold": 3.4
+  },
+  {
+   "type": "character",
+   "cite": "role1",
+   "hold": 3.4
+  },
+  {
+   "type": "character",
+   "cite": "role16",
+   "hold": 3.4
+  },
+  {
+   "type": "counter",
+   "cite": "totals",
+   "value": "people",
+   "hold": 2.6
+  },
+  {
+   "type": "sky",
+   "cite": "github",
+   "hold": 4.2
+  },
+  {
+   "type": "galaxy",
+   "cite": "galaxy",
+   "text": "One star, 2 files.",
+   "hold": 10
+  },
+  {
+   "type": "title",
+   "tagline": "A git history of Git",
+   "hold": 5.7,
+   "assemble": true
+  },
+  {
+   "type": "billing",
+   "cite": "totals",
+   "hold": 4.4,
+   "link": "github.com/git/git"
+  }
+ ]
+}

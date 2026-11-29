@@ -37,7 +37,7 @@ export function verify(script, facts, commits) {
   script.scenes.forEach((s, i) => {
     const def = SCENES[s.type];
     if (!def) return err(i, `unknown scene type "${s.type}"`);
-    for (const k of Object.keys(s)) if (!['type', 'cite', 'hold', 'value', 'max', 'note', ...Object.keys(def.text)].includes(k)) err(i, `unknown field "${k}"`);
+    for (const k of Object.keys(s)) if (!['type', 'cite', 'hold', 'value', 'max', 'note', 'assemble', ...Object.keys(def.text)].includes(k)) err(i, `unknown field "${k}"`);
     if (s.hold != null && (typeof s.hold !== 'number' || s.hold < def.min || s.hold > def.max)) err(i, `hold must be between ${def.min} and ${def.max} seconds`);
     seconds += sceneSeconds(s, facts);
 
@@ -49,15 +49,20 @@ export function verify(script, facts, commits) {
       if (def.cite === 'message' && !f0.values.message) err(i, `"${f0.id}" has no quotable message`);
       if (def.cite === 'messages' && !ev.some((f) => f.values.messages) && ev.filter((f) => f.values.message).length < 3) err(i, 'needs a fact with several messages, or at least 3 commit: citations');
       if (def.cite === 'repeat' && !/^repeat/.test(f0.id)) err(i, 'needs a repeat fact');
+      if (def.cite === 'role' && !/^role\d+$/.test(f0.id)) err(i, 'needs a role fact, such as role1');
       if (def.cite === 'silence' && f0.id !== 'silence') err(i, 'needs the silence fact');
       if (def.cite === 'time' && !f0.values.time) err(i, `"${f0.id}" has no trusted time of day`);
-      if (['pulse', 'cast', 'totals'].includes(def.cite) && f0.id !== def.cite) err(i, `must cite "${def.cite}"`);
+      if (['pulse', 'cast', 'totals', 'galaxy', 'github'].includes(def.cite) && f0.id !== def.cite) err(i, `must cite "${def.cite}"`);
       if (def.cite === 'number') {
         if (!s.value || !COUNTERS[s.value]) err(i, `"value" must be one of ${Object.keys(COUNTERS).join(', ')}`);
         else if (typeof f0.values[s.value] !== 'number') err(i, `"${f0.id}" has no number called "${s.value}"`);
       }
     }
 
+    if (s.type === 'sky' && f0 && !/^\d{4}-\d\d-\d\d$/.test(f0.values.asOf || '')) err(i, 'the GitHub numbers have no valid date');
+    if (s.type === 'sky' && f0 && !(f0.values.stars > 0)) err(i, 'there are no stars to show');
+    if (s.assemble && s.type !== 'title') err(i, '"assemble" only works on the title scene');
+    if (s.type === 'galaxy' && f0?.values.everyStar > 1 && /\b(every|each|all) star|star is a file/i.test(s.text || '')) err(i, `the galaxy shows 1 in ${f0.values.everyStar} files, so do not say every star is a file`);
     for (const [field, limit] of Object.entries(def.text)) {
       const text = s[field];
       if (text == null) { if (s.type === 'card') err(i, 'needs "text"'); continue; }
@@ -94,7 +99,7 @@ export function verify(script, facts, commits) {
   let seen = null;
   script.scenes.forEach((s, i) => {
     if (!['card', 'commit', 'counter', 'barrage', 'silence', 'clock'].includes(s.type)) return;
-    const ds = citesOf(s).map((id) => lookup(id, facts, commits)).filter((f) => f && !/^(totals|cast|pulse|latest|releases|repeat)/.test(f.id)).flatMap((f) => (f.values.date ? [f.values.date] : [f.values.from, f.values.to].filter(Boolean)));
+    const ds = citesOf(s).map((id) => lookup(id, facts, commits)).filter((f) => f && !/^(totals|cast|pulse|galaxy|github|streak|latest|releases|repeat)/.test(f.id)).flatMap((f) => (f.values.date ? [f.values.date] : [f.values.from, f.values.to].filter(Boolean)));
     if (s.type === 'barrage') ds.forEach((d, k) => { if (k && d < ds[k - 1]) err(i, `messages must be in date order (${d} comes after ${ds[k - 1]})`); });
     if (!ds.length) return;
     const lo = ds.reduce((a, b) => (a < b ? a : b)), hi = ds.reduce((a, b) => (a > b ? a : b));

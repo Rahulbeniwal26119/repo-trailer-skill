@@ -21,10 +21,19 @@ Every scene has a `type`. Most need `cite`: a fact id from `facts.json`, or `com
 | `silence` | days passing with no commits | `silence` | | 3 to 6 |
 | `clock` | a time of day | `night`, or a commit with a time | | 2.2 to 5 |
 | `pulse` | commits per week, drawn as a line | `pulse` | `text` (60, optional) | 3 to 7 |
+| `galaxy` | every file as a star: big bang, growth, deletions burning red, people as comets | `galaxy` | `text` (50, optional, such as "Every star is a file.") | 6 to 14 |
+| `sky` | GitHub stars lighting up as a night sky, forks as comets | `github` | | 3 to 7 |
+| `character` | one person in a movie role, with a spiral chart of every day they committed | `role1`, `role2`, ... | | 2.6 to 6 |
 | `starring` | names, one at a time | `cast` | `max` (default 5) | 1.6 to 9 |
-| `title` | the project name | optional | `tagline` (70, optional) | 3 to 6 |
+| `title` | the project name | optional | `tagline` (70, optional), `assemble` (true: stars fly in and spell the name) | 3 to 6; 5 or more with `assemble` |
 | `billing` | credits; must be last | `totals` | `link` such as `github.com/owner/repo` | 2.5 to 6 |
 | `black` | nothing, in silence | none | | 0.3 to 2 |
+
+Put `galaxy` straight before a `title` with `"assemble": true`. The title is then built from the same stars, and it is the strongest ending available.
+
+The `github` fact exists for GitHub links and needs no login. Its numbers are dated and shown as coming from GitHub.
+
+Roles are in facts.json, most active people first. Show two or three at most, and prefer the surprising ones; never show "The Ally", which only means no other role fit.
 
 Any scene may carry a `note` for your own use.
 
@@ -61,8 +70,8 @@ A running joke: "rewamped" (a typo for "revamped") kept coming back for more tha
     { "type": "commit", "cite": "commit:58e7b98", "hold": 3.3 },
     { "type": "card", "text": "Two weeks later", "cite": ["commit:58e7b98", "commit:2a7c462"], "hold": 1.8 },
     { "type": "commit", "cite": "commit:2a7c462", "hold": 2.7 },
-    { "type": "pulse", "cite": "pulse", "text": "100 weeks.", "hold": 3.9 },
-    { "type": "title", "tagline": "Rewamped. Again.", "hold": 4.5 },
+    { "type": "galaxy", "cite": "galaxy", "text": "Every star is a file.", "hold": 10 },
+    { "type": "title", "assemble": true, "tagline": "Rewamped. Again.", "hold": 5.7 },
     { "type": "billing", "cite": "totals", "link": "takovibe.com", "hold": 4.2 }
   ]
 }

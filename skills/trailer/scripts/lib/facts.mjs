@@ -1,5 +1,7 @@
 import path from 'node:path';
 import { git, tryGit, readCommits } from './git.mjs';
+import { personStats, castRoles } from './roles.mjs';
+import { readStars } from './stars.mjs';
 import { holdBackReason, cleanText, roleOf, aiBrand, displayName, isProjectCode } from './safety.mjs';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -11,12 +13,16 @@ const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}
 
 function resolvePeople(commits, aliases) {
   const parent = new Map();
-  const find = (k) => { while (parent.get(k) !== k) k = parent.get(k); return k; };
+  const find = (k) => { let r = k; while (parent.get(r) !== r) r = parent.get(r); while (parent.get(k) !== r) { const n = parent.get(k); parent.set(k, r); k = n; } return r; };
   const add = (k) => { if (!parent.has(k)) parent.set(k, k); return k; };
-  const join = (a, b) => parent.set(find(add(a)), find(add(b)));
+  const done = new Set(), join = (a, b) => { const k = a + b; if (!done.has(k)) { done.add(k); parent.set(find(add(a)), find(add(b))); } };
   const alias = new Map(aliases.map(([a, b]) => [a.toLowerCase(), b]));
   const keyOf = (n) => `n:${(alias.get(n.toLowerCase()) || n).toLowerCase()}`;
-  for (const c of commits) for (const p of [c, ...c.co]) join(`e:${p.email}`, keyOf(p.name));
+  // One commit with a colleague's address must not merge two people, so an address only
+  // counts for a name that really uses it.
+  const uses = new Map(), byName = new Map();
+  for (const c of commits) for (const p of [c, ...c.co]) { const n = keyOf(p.name), k = `${n}\u0000${p.email}`; uses.set(k, (uses.get(k) || 0) + 1); byName.set(n, (byName.get(n) || 0) + 1); add(n); }
+  for (const [k, n] of uses) { const [name, email] = k.split('\u0000'); if (n >= 3 || n >= byName.get(name) * 0.1) join(`e:${email}`, name); }
   const people = new Map();
   for (const c of commits) {
     for (const [p, main] of [[c, true], ...c.co.map((x) => [x, false])]) {
@@ -24,7 +30,7 @@ function resolvePeople(commits, aliases) {
       const e = people.get(id) || { names: new Map(), commits: 0, coauthored: 0, first: c, offsets: new Set(), emails: [] };
       const shown = alias.get(p.name.toLowerCase()) || p.name;
       e.names.set(shown, (e.names.get(shown) || 0) + 1);
-      e.emails.push(p.email);
+      if (!e.emails.length) e.emails.push(p.email);
       if (main) { e.commits++; e.offsets.add(c.offset); c.person = id; } else e.coauthored++;
       people.set(id, e);
     }
@@ -53,15 +59,19 @@ export function buildFacts(repo, opts = {}) {
   if (opts.range && !tryGit(repo, ['rev-list', '--max-count=1', range, '--'])) throw new Error(`No commits found for "${range}". Use two tags or commits, such as v1.0..v2.0.`);
   const count = Number(git(repo, ['rev-list', '--count', range, '--']).trim());
   if (!count) throw new Error('No commits in that range.');
-  const withStats = count <= 15000 || !!opts.deep;
-  if (!withStats) warnings.push(`Large history (${count} commits): line counts skipped. Pass --deep to include them.`);
+  const withStats = !opts.light && (count <= 15000 || !!opts.deep);
+  if (opts.light) warnings.push('Very large repository: downloaded without file contents, so there are no line counts.');
+  else if (!withStats) warnings.push(`Large history (${count} commits): line counts skipped. Pass --deep to include them.`);
   const shallow = tryGit(repo, ['rev-parse', '--is-shallow-repository']) === 'true';
   if (shallow) warnings.push('Shallow clone: the real beginning is missing, so origin, total and gap facts are left out. Run: git fetch --unshallow');
   const isRange = !!opts.range;
   if (count < 20) warnings.push(`Only ${count} commits. There may not be enough history for a story, so say so before making one.`);
 
-  const all = readCommits(repo, range, withStats);
-  const commits = all.filter((c) => c.sane);
+  const huge = count > 60000, all = readCommits(repo, range, withStats, huge);
+  // The beginning is the oldest root of the graph, not the oldest clock: a wrong clock
+  // can place a commit years before the project existed.
+  const root = isRange || shallow ? null : all.filter((c) => c.root && c.sane).sort((x, y) => x.time - y.time)[0] || null;
+  const commits = all.filter((c) => c.sane && (!huge || !root || c.time >= root.time));
   if (commits.length < all.length) warnings.push(`${all.length - commits.length} commits have impossible dates and were ignored.`);
   if (!commits.length) throw new Error('No commits with usable dates.');
   const people = resolvePeople(commits, opts.aliases || []);
@@ -82,16 +92,16 @@ export function buildFacts(repo, opts = {}) {
   const facts = [];
   const put = (id, claim, values, list = [], extra = {}) => facts.push({ id, claim, values, commits: list.map((c) => c.short), ...extra });
   const quote = (c) => (c.hold ? null : c.text);
-  const first = commits[0], last = commits[commits.length - 1];
+  const first = root || commits[0], last = commits[commits.length - 1];
 
   if (!shallow) put(isRange ? 'opening' : 'birth', `${isRange ? 'First commit in range' : 'First commit'}: ${longDate(first.date)}${quote(first) ? `, "${first.text}"` : ' (message held back)'}`,
     { date: first.date, message: quote(first), by: person(first).name, files: first.files.length }, [first]);
 
   const humans = [...people.values()].filter((p) => p.role === 'human').sort((a, b) => b.commits + b.coauthored - a.commits - a.coauthored);
   const days = new Set(commits.map((c) => c.date));
-  const span = dayNum(last.date) - dayNum(first.date) + 1;
+  const span = dayNum(last.date) - dayNum(commits[0].date) + 1;
   if (!shallow) put('totals', `${plural(commits.length, 'commit')} by ${plural(humans.length, 'person').replace('persons', 'people')} over ${plural(span, 'day')}, active on ${plural(days.size, 'day')}`,
-    { commits: commits.length, people: humans.length, spanDays: span, spanMonths: Math.floor(span / 30.44), spanYears: Math.floor(span / 365.25), activeDays: days.size, from: first.date, to: last.date });
+    { commits: commits.length, people: humans.length, spanDays: span, spanMonths: Math.floor(span / 30.44), spanYears: Math.floor(span / 365.25), activeDays: days.size, from: commits[0].date, to: last.date });
 
   if (withStats) {
     const body = spoken.filter((c) => c !== first);
@@ -102,7 +112,7 @@ export function buildFacts(repo, opts = {}) {
     if (growth) put('growth', `Biggest addition of project code: +${growth.add.toLocaleString('en-US')} lines on ${longDate(growth.date)}, "${growth.text}"`,
       { added: growth.add, deleted: growth.del, date: growth.date, message: growth.text }, [growth]);
     const bye = body.filter((c) => c !== rewrite && c.del >= 150 && c.del > c.add * 2 && /\b(remov|delet|retir|drop|kill|goodbye|bye|clean|purge|sunset)/i.test(c.text)).sort((a, b) => b.del - a.del)[0];
-    if (bye) put('goodbye', `Something was let go: -${bye.del.toLocaleString('en-US')} lines on ${longDate(bye.date)}, "${bye.text}"`, { deleted: bye.del, date: bye.date, message: bye.text }, [bye]);
+    if (bye) put('goodbye', `Something was let go: -${bye.del.toLocaleString('en-US')} lines on ${longDate(bye.date)}, "${bye.text}"`, { deleted: bye.del, added: bye.add, date: bye.date, message: bye.text }, [bye]);
   }
 
   const byDay = new Map();
@@ -130,7 +140,8 @@ export function buildFacts(repo, opts = {}) {
   for (const c of [...spoken, null]) {
     const prev = run[run.length - 1];
     if (c && fixy(c.text) && (!prev || (c.person === prev.person && c.time - prev.time < 3 * 3600))) { run.push(c); continue; }
-    if (run.length >= 3 && (!storm || run.length > storm.length)) storm = run;
+    // A burst with the same timestamp is a patch series or a script, not a person.
+    if (run.length >= 3 && run[run.length - 1].time - run[0].time >= run.length * 60 && (!storm || run.length > storm.length)) storm = run;
     run = c && fixy(c.text) ? [c] : [];
   }
   if (storm) {
@@ -161,9 +172,9 @@ export function buildFacts(repo, opts = {}) {
   const tags = tryGit(repo, ['for-each-ref', '--sort=creatordate', '--format=%(refname:short)%1f%(creatordate:short)', 'refs/tags']).split('\n').filter(Boolean).map((l) => l.split('\x1f')).filter(([n]) => n.length <= 24 && !holdBackReason(n));
   if (tags.length) { const t = tags[tags.length - 1]; put('releases', `${plural(tags.length, 'tag')}; first ${tags[0][0]} on ${longDate(tags[0][1])}, latest ${t[0]} on ${longDate(t[1])}`, { count: tags.length, first: tags[0][0], firstDate: tags[0][1], latest: t[0], latestDate: t[1] }); }
 
-  const w0 = dayNum(first.date), weeks = Math.max(1, Math.ceil(span / 7)), series = Array(weeks).fill(0);
+  const w0 = dayNum(commits[0].date), weeks = Math.max(1, Math.ceil(span / 7)), series = Array(weeks).fill(0);
   for (const c of commits) series[Math.min(weeks - 1, Math.max(0, Math.floor((dayNum(c.date) - w0) / 7)))]++;
-  if (!shallow) put('pulse', `Commits per week across ${plural(weeks, 'week')}, peak ${Math.max(...series)}`, { series, weeks, peak: Math.max(...series), from: first.date, to: last.date });
+  if (!shallow) put('pulse', `Commits per week across ${plural(weeks, 'week')}, peak ${Math.max(...series)}`, { series, weeks, peak: Math.max(...series), from: commits[0].date, to: last.date });
 
   put('latest', `Most recent commit: ${longDate(last.date)}${quote(last) ? `, "${last.text}"` : ''}`, { date: last.date, message: quote(last) }, last.hold ? [] : [last]);
   const top = humans.slice(0, 80);
@@ -173,6 +184,8 @@ export function buildFacts(repo, opts = {}) {
   const odd = spoken.filter((c) => c.text.length <= 60 && (/^(-|\W+$)|!{2,}|\b(wip|oops|finally|at last|hope|please|pls|sigh|ugh|argh|damn|why|magic|hack|temp|lol|idk|sorry|dead|monster|nightmare|coffee|sleep|tired|love|hate|yolo|again|actually|really|last time|one more)\b/i.test(c.text) || c.text.length <= 4 || (c.text.length > 6 && c.text === c.text.toUpperCase() && /[A-Z]{3}/.test(c.text))));
   const brief = (c) => ({ id: `commit:${c.short}`, date: c.date, text: c.text });
   const step = Math.max(1, Math.floor(spoken.length / 70));
+  // Very long histories keep every version and the short messages, plus anything a fact cites.
+  const cited = new Set(facts.flatMap((f) => f.commits)), thin = Math.ceil(spoken.length / 50000), kept = !huge ? spoken : spoken.filter((c, i) => cited.has(c.short) || /^([a-z]{1,12} )?v?\d+\.\d+/i.test(c.text) || (c.text.length <= 60 && i % thin === 0));
 
   // Near-identical names are usually one person on two machines.
   const dup = [];
@@ -184,12 +197,21 @@ export function buildFacts(repo, opts = {}) {
 
   const pkgName = (() => { try { return JSON.parse(git(repo, ['show', 'HEAD:package.json'])).name; } catch { return null; } })();
   const remote = tryGit(repo, ['config', '--get', 'remote.origin.url']).replace(/\.git$/, '').match(/[:/]([^/:]+\/[^/]+)$/)?.[1] || null;
+  const stats = personStats(commits, people), cast = castRoles(stats, people, root || (isRange ? null : first)), from0 = dayNum(commits[0].date);
+  cast.forEach((r, i) => put(`role${i + 1}`, `${r.name} as ${r.title}: ${r.count.toLocaleString('en-US')} ${r.label}`, { name: r.name, role: r.title, key: r.key, count: r.count, label: r.label, commits: r.commits, since: r.since }));
+  const everyDay = [...new Set(commits.map((c) => dayNum(c.date) - from0))].filter((d) => d >= 0).sort((a, b) => a - b), thinDays = Math.ceil(everyDay.length / 1400);
+  const lives = { from: commits[0].date, span: Math.max(1, dayNum(last.date) - from0), all: everyDay.filter((_, i) => i % thinDays === 0), people: Object.fromEntries(cast.map((r) => [r.name, [...stats.get(r.id).days].map(([d, n]) => [d - from0, n]).filter(([d]) => d >= 0).sort((a, b) => a[0] - b[0])])) };
+  const byEmail = new Map(); for (const c of commits) byEmail.set(c.email, c.person);
+  const long = count > 40000 && !shallow && !range.includes('..') && opts.snapshots;
+  const stars = opts.stars ? opts.stars() : long ? opts.snapshots() : count <= 40000 && !shallow && !range.includes('..') ? readStars(repo, range, (e) => byEmail.get(e) || e, opts.light) : null;
+  if (stars) put('galaxy', `${plural(stars.now, 'project file')} now${stars.countExact && !stars.snapshots ? `, ${plural(stars.files, 'file')} created in total` : ''}${stars.everyStar > 1 ? `; the galaxy shows 1 in ${stars.everyStar}` : ''}`, { ...(stars.countExact && !stars.snapshots ? { filesEver: stars.files } : {}), filesNow: stars.now, everyStar: stars.everyStar, from: stars.dates[0], to: stars.dates[stars.dates.length - 1] });
   return {
+    stars, lives,
     facts: {
       tool: 'repo-trailer', version: 1,
       project: { folder: path.basename(path.resolve(repo)), package: pkgName, remote }, range: opts.range || null,
       warnings, heldBack: held, facts, odd: odd.slice(0, 30).map(brief), sample: spoken.filter((_, i) => i % step === 0).map(brief),
     },
-    commits: Object.fromEntries(spoken.map((c) => [c.short, { date: c.date, text: c.text, time: c.clockOk ? clock(c) : null, ...(withStats ? { added: c.add, deleted: c.del } : {}) }])),
+    commits: Object.fromEntries(kept.map((c) => [c.short, { date: c.date, text: c.text, time: c.clockOk ? clock(c) : null, ...(withStats ? { added: c.add, deleted: c.del } : {}) }])),
   };
 }

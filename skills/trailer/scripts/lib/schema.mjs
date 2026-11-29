@@ -11,6 +11,9 @@ export const SCENES = {
   silence:  { hold: 4.2, min: 3.0, max: 6, text: {}, cite: 'silence' },
   clock:    { hold: 3.2, min: 2.2, max: 5, text: {}, cite: 'time' },
   pulse:    { hold: 4.6, min: 3.0, max: 7, text: { text: 60 }, cite: 'pulse' },
+  galaxy:   { hold: 9, min: 6, max: 14, text: { text: 50 }, cite: 'galaxy' },
+  sky:      { hold: 4.2, min: 3, max: 7, text: {}, cite: 'github' },
+  character: { hold: 3.4, min: 2.6, max: 6, text: {}, cite: 'role' },
   starring: { hold: 3.0, min: 1.6, max: 9, text: {}, cite: 'cast' },
   title:    { hold: 4.2, min: 3.0, max: 6, text: { tagline: 70 }, cite: 'optional' },
   billing:  { hold: 3.4, min: 2.5, max: 6, text: { link: 60 }, cite: 'totals' },
@@ -18,13 +21,13 @@ export const SCENES = {
 };
 export const COUNTERS = {
   deleted: ['lines deleted', '-'], added: ['lines added', '+'], commits: ['commits', ''], activeDays: ['days of work', ''],
-  spanDays: ['days', ''], days: ['days', ''], count: ['commits', ''], people: ['people', ''], number: ['commits', ''], daysIn: ['days alone', ''], minutes: ['minutes', ''],
+  spanDays: ['days', ''], days: ['days', ''], count: ['commits', ''], people: ['people', ''], filesEver: ['files created', ''], filesNow: ['files', ''], number: ['commits', ''], daysIn: ['days alone', ''], minutes: ['minutes', ''],
 };
 export const holdOf = (s) => s.hold ?? (s.type === 'starring' ? undefined : SCENES[s.type].hold);
 
 export function lookup(id, facts, commits) {
   if (id.startsWith('commit:')) {
-    const h = id.slice(7, 14), c = commits[h];
+    const h = id.slice(7), c = commits[h];
     return c ? { id, values: { message: c.text, date: c.date, ...(c.time ? { time: c.time } : {}), ...(c.added != null ? { added: c.added, deleted: c.deleted } : {}) }, commits: [h] } : null;
   }
   return facts.facts.find((f) => f.id === id) || null;

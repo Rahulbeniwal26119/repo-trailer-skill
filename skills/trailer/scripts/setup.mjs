@@ -18,13 +18,23 @@ if (process.argv.includes('--check')) {
 if (!missing().length) { console.log('ready'); process.exit(0); }
 
 const dir = cacheDir();
-fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'repo-trailer-cache', private: true }, null, 2));
+// Agent sandboxes (Codex, for one) block downloads and writes outside the project.
+const blocked = (why) => {
+  console.error(`\nSetup could not finish: ${why}`);
+  console.error('If an agent sandbox is on, allow this one command to run outside it, or run it yourself in a terminal:');
+  console.error(`  node "${path.resolve(process.argv[1])}"`);
+  console.error('It is needed once. After that, everything works inside the sandbox with no network.');
+  process.exit(1);
+};
+try {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'repo-trailer-cache', private: true }, null, 2));
+} catch (e) { blocked(`cannot write to ${dir} (${e.code})`); }
 
 const run = (args) => {
   const win = process.platform === 'win32';
   const r = spawnSync(win ? 'npm.cmd' : 'npm', args, { cwd: dir, stdio: 'inherit', shell: win });
-  if (r.status !== 0) { console.error(`\nnpm failed. Nothing outside ${dir} was changed.`); process.exit(1); }
+  if (r.status !== 0) blocked('the download failed');
 };
 const spec = (o) => Object.entries(o).map(([n, v]) => `${n}@${v}`);
 const base = ['install', '--no-audit', '--no-fund', '--loglevel=error', '--save-exact'];
